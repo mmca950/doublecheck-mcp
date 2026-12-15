@@ -1,0 +1,12 @@
+.env
+.git
+.github
+node_modules
+tunnel
+skills
+docs
+README.md
+CHANGELOG.md
+CONTRIBUTING.md
+SECURITY.md
+test_send.py

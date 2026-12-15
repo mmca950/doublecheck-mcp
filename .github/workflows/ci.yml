@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Syntax check
+        run: node --check server.js
+      - name: Prompts present for every content type
+        run: |
+          for t in base general code business teaching tax-legal; do
+            test -s "prompts/$t.md" || { echo "missing prompts/$t.md"; exit 1; }
+            cmp -s "prompts/$t.md" "skills/claude-code/doublecheck/prompts/$t.md" \
+              || { echo "prompts/$t.md and the Claude Code copy differ"; exit 1; }
+          done
+      - name: Server refuses to start without a token
+        run: |
+          set +e
+          GEMINI_API_KEY=dummy timeout 10 node server.js
+          test $? -eq 1
+      - name: Docker image builds
+        run: docker build -t doublecheck-mcp:ci .

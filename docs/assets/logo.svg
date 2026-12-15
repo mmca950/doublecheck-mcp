@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="doubleCheck MCP logo: a page checked by two reviewers">
+  <rect x="22" y="14" width="56" height="74" rx="7" fill="#f5efe6" stroke="#3b3a36" stroke-width="4"/>
+  <line x1="32" y1="32" x2="66" y2="32" stroke="#3b3a36" stroke-width="4" stroke-linecap="round"/>
+  <line x1="32" y1="45" x2="62" y2="45" stroke="#3b3a36" stroke-width="4" stroke-linecap="round"/>
+  <line x1="32" y1="58" x2="56" y2="58" stroke="#3b3a36" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="74" cy="80" r="22" fill="#d97757"/>
+  <path d="M63 80 l8 8 l15 -16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="96" cy="30" r="9" fill="#4285f4"/>
+  <circle cx="98" cy="54" r="9" fill="#10a37f"/>
+</svg>

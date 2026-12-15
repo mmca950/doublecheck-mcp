@@ -1,0 +1,17 @@
+{
+  "name": "doublecheck-mcp",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server: critical cross-review by Gemini and ChatGPT for Claude",
+  "license": "MIT",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "express": "^5.1.0",
+    "zod": "^4.1.0"
+  }
+}
