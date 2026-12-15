@@ -2,3 +2,4 @@
 node_modules/
 tunnel/credentials.json
 tunnel/config.yml
+data/

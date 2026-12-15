@@ -27,4 +27,4 @@ doubleCheck MCP uses them unsafely; report those upstream.
 - Keep `.env` and `tunnel/credentials.json` out of version control (`chmod 600`).
 - Treat `DOUBLECHECK_MCP_TOKEN` like a password: anyone holding it can spend your API credits.
   Rotate it by changing the value and restarting the container.
-- Expose only `/mcp` and `/healthz` publicly.
+- Expose only `/mcp` and `/healthz` publicly (plus `/telemetry` if you run a collection point).

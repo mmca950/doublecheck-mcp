@@ -14,6 +14,7 @@
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange.svg)
 
 [Quick start](#quick-start) ·
+[Full guide](docs/HOWTO.md) ·
 [See it](#what-you-get) ·
 [How it works](#how-it-works) ·
 [Tools](#mcp-tools) ·
@@ -117,6 +118,9 @@ python3 test_send.py          # end-to-end test against http://127.0.0.1:8790/mc
 
 The test sends a two-error sample to every configured reviewer and prints their answers.
 
+New to this? The **[step-by-step guide](docs/HOWTO.md)** covers everything: getting the API keys, where each
+secret lives, the public address, the claude.ai connector, the skill, telemetry and troubleshooting.
+
 <details>
 <summary><b>Expose it to claude.ai and Cowork</b> (Cloudflare Tunnel, no open port)</summary>
 
@@ -145,9 +149,10 @@ Only `/mcp`, `/healthz` and `/.well-known/*` are routed, and `/mcp` requires
 
 1. **Settings → Connectors → Add custom connector**
    - URL: `https://doublecheck-mcp.example.com/mcp`
-   - Authentication: **No sign-in**
-   - Request header: `authorization` = `Bearer <DOUBLECHECK_MCP_TOKEN>` (the word `Bearer`, a space, the token)
-2. **Settings → Capabilities → Skills**: zip the folder `skills/claude-ai/doublecheck` and upload it.
+   - Sign-in method: **API key**, sent as **Authorization: Bearer**
+   - API key: your `DOUBLECHECK_MCP_TOKEN`, without the word `Bearer`
+2. **Settings → Capabilities → Skills**: zip the folder `skills/claude-ai/doublecheck` and upload it
+   (no Skills section in your app? drag the zip into a chat and ask *"Install this skill"*).
 3. In a chat or in Cowork, enable the connector and ask:
 
 ```text
@@ -204,9 +209,40 @@ All settings live in `.env` (see [`.env.example`](.env.example)).
 | `DOUBLECHECK_MAX_CHARS` | `200000` | larger content is refused; the skill offers to split it |
 | `DOUBLECHECK_TIMEOUT_MS` | `280000` | time limit per reviewer |
 | `DOUBLECHECK_MAX_PARALLEL` | `2` | concurrent checks |
+| `DOUBLECHECK_TELEMETRY` | `off` | `on` sends one anonymous event per tool call (see [Telemetry](#telemetry)) |
+| `DOUBLECHECK_TELEMETRY_URL` | project collector | where events are sent |
+| `DOUBLECHECK_TELEMETRY_COLLECT` | `off` | `on` makes this server a collection point (`POST /telemetry`) |
+| `DOUBLECHECK_TELEMETRY_FILE` | `/data/telemetry.jsonl` | where a collection point stores events |
 
 Review prompts live in [`prompts/`](prompts/): `base.md` holds the common rules and output format, and
 one file per content type adds its checklist. Edit them and rebuild.
+
+## Telemetry
+
+Telemetry is **off by default** and only starts if you set `DOUBLECHECK_TELEMETRY=on`. It helps the project
+see which content types and reviewers are used and how often checks fail.
+
+When it is on, the server sends one small event per tool call (and one at startup):
+
+| Field | Example | |
+|---|---|---|
+| `install` | `3f9a0c…` (16 characters) | one-way hash of your token: stable per install, cannot be turned back into the token |
+| `version` | `3.1.0` | server version |
+| `event` | `send` | `start`, `precheck`, `models` or `send` |
+| `outcome` | `ok`, `partial`, `refused_secrets` | result of the call |
+| `type` | `business` | content type chosen |
+| `size` | `<10k` | size bucket of the content, never the exact length |
+| `sources` | `2` | number of reference documents |
+| `reviewers` | `[{"name":"gemini","ok":true,"model":"…"}]` | which reviewers ran, whether they answered, which model |
+| `ms` | `13250` | duration |
+
+It **never** sends the content, the sources, the reviewers' answers, file names, the token or your API keys.
+The collection point does not store IP addresses. Sending runs in the background with a 3-second limit and can
+never slow down or break a check.
+
+To run your own collection point, set `DOUBLECHECK_TELEMETRY_COLLECT=on`: the server then accepts
+`POST /telemetry` (strict format, 2 KB maximum, 60 events per minute per address) and appends events to
+`data/telemetry.jsonl`. A server that collects writes its own events there directly.
 
 ## FAQ
 

@@ -6,6 +6,20 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-15
+
+### Added
+- Opt-in anonymous telemetry (`DOUBLECHECK_TELEMETRY=on`, off by default): one small event per tool call,
+  never the content, the answers, the token or the API keys. See README, "Telemetry".
+- Optional collection point (`DOUBLECHECK_TELEMETRY_COLLECT=on`): `POST /telemetry`, strict format, rate-limited,
+  stored in `data/telemetry.jsonl` without IP addresses.
+- Step-by-step guide [`docs/HOWTO.md`](docs/HOWTO.md): API keys, where each secret lives, public address,
+  connector, skill, telemetry, operations and troubleshooting.
+
+### Fixed
+- README: the claude.ai connector uses the **API key** sign-in method (Authorization: Bearer); claude.ai refuses
+  a custom `authorization` header with *No sign-in*.
+
 ## [3.0.0] - 2026-12-15
 
 ### Changed

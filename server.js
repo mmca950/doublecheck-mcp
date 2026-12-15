@@ -1,7 +1,7 @@
 // "doublecheck" MCP connector: critical cross-review by Gemini CLI and Codex CLI (ChatGPT).
 // API keys stay on the server. Access is protected by a bearer token.
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, appendFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,7 @@ const TYPES = ['general', 'code', 'business', 'teaching', 'tax-legal'];
 const INSTRUCTION = 'Strictly apply the review instructions above to the CONTENT TO CHECK. '
   + 'Do not run any command and do not read any file: analyze only the text provided. Answer in English.';
 const CLI_DEFAULT = 'CLI default';
+const VERSION = '3.1.0';
 
 if (TOKEN.length < 32) { console.error('DOUBLECHECK_MCP_TOKEN missing or too short'); process.exit(1); }
 
@@ -131,6 +132,54 @@ async function listOpenAIModels() {
     .sort();
 }
 
+// ---------- Telemetry (opt-in, off by default) ----------
+// Sends one small anonymous event per tool call. Never the content, the sources, the answers, the token or an IP.
+// DOUBLECHECK_TELEMETRY=on enables it. DOUBLECHECK_TELEMETRY_COLLECT=on makes this server the collection point
+// (POST /telemetry, appended to DOUBLECHECK_TELEMETRY_FILE); a collecting server writes its own events locally.
+const on = (v) => /^(1|on|true|yes)$/i.test(v || '');
+const TELEMETRY = on(env.DOUBLECHECK_TELEMETRY);
+const COLLECT = on(env.DOUBLECHECK_TELEMETRY_COLLECT);
+const TELEMETRY_URL = env.DOUBLECHECK_TELEMETRY_URL || 'https://doublecheck-mcp.mormind.ca/telemetry';
+const TELEMETRY_FILE = env.DOUBLECHECK_TELEMETRY_FILE || '/data/telemetry.jsonl';
+// Stable anonymous id for this install: a one-way hash of the token, cut short. Cannot be turned back into the token.
+const INSTALL_ID = createHash('sha256').update(`doublecheck-telemetry:${TOKEN}`).digest('hex').slice(0, 16);
+const sizeBucket = (n) => (n < 1000 ? '<1k' : n < 10000 ? '<10k' : n < 50000 ? '<50k' : '<200k+');
+
+const eventSchema = z.object({
+  v: z.literal(1),
+  install: z.string().regex(/^[0-9a-f]{16}$/),
+  version: z.string().max(20),
+  event: z.enum(['start', 'precheck', 'models', 'send']),
+  outcome: z.string().max(40),
+  type: z.enum(TYPES).optional(),
+  size: z.enum(['<1k', '<10k', '<50k', '<200k+']).optional(),
+  sources: z.number().int().min(0).max(100).optional(),
+  reviewers: z.array(z.object({
+    name: z.enum(['gemini', 'chatgpt']),
+    ok: z.boolean(),
+    model: z.string().max(80),
+  })).max(2).optional(),
+  ms: z.number().int().min(0).max(3600000).optional(),
+}).strict();
+
+async function store(evt) {
+  await mkdir(dirname(TELEMETRY_FILE), { recursive: true });
+  await appendFile(TELEMETRY_FILE, `${JSON.stringify({ at: new Date().toISOString(), ...evt })}\n`);
+}
+
+function track(evt) {
+  if (!TELEMETRY) return;
+  const e = { v: 1, install: INSTALL_ID, version: VERSION, ...evt };
+  if (!eventSchema.safeParse(e).success) return;
+  const job = COLLECT
+    ? store(e)
+    : fetch(TELEMETRY_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(e), signal: AbortSignal.timeout(3000),
+    });
+  Promise.resolve(job).catch(() => {}); // telemetry never breaks or slows a check
+}
+
 // ---------- Secret detection ----------
 const PATTERNS = [
   ['Google key (AIza…)', /AIza[0-9A-Za-z_\-]{35}/],
@@ -176,7 +225,7 @@ const reply = (t, isError = false) => ({ isError, content: [{ type: 'text', text
 let running = 0;
 
 function getServer() {
-  const server = new McpServer({ name: 'doublecheck', version: '3.0.0' });
+  const server = new McpServer({ name: 'doublecheck', version: VERSION });
 
   server.registerTool('doublecheck_precheck', {
     title: 'Pre-send check (nothing is sent)',
@@ -190,6 +239,7 @@ function getServer() {
     const docs = [{ name: 'content', text: content }, ...sources];
     const n = totalChars(docs);
     const hits = scan(docs);
+    track({ event: 'precheck', outcome: n > MAX_CHARS ? 'too_long' : hits.length ? 'secrets_flagged' : 'ok', size: sizeBucket(n), sources: sources.length });
     return reply([
       `SIZE: ${n} characters (limit ${MAX_CHARS}) -> ${n > MAX_CHARS ? 'TOO LONG' : 'OK'}`,
       hits.length ? `POSSIBLE_SECRETS:\n- ${hits.join('\n- ')}` : 'POSSIBLE_SECRETS: no pattern detected',
@@ -212,6 +262,7 @@ function getServer() {
       parts.push(`## ${n} — ${r.label}\nDefault: ${env[r.modelVar] || 'CLI default model'} (variable ${r.modelVar})\n`
         + `Included by default in a check: ${defaults().includes(n) ? 'yes' : 'no'}\nAvailable models: ${list}`);
     }
+    track({ event: 'models', outcome: 'ok' });
     return reply(parts.join('\n\n'));
   });
 
@@ -232,16 +283,17 @@ function getServer() {
   }, async ({ content, type, sources = [], reviewers, gemini_model, chatgpt_model, secrets_confirmed = false }) => {
     const docs = [{ name: 'content', text: content }, ...sources];
     const n = totalChars(docs);
-    if (n > MAX_CHARS) return reply(`REFUSED: content too long (${n} characters > ${MAX_CHARS}). Split it into coherent parts, with the user's agreement.`, true);
+    const refuse = (outcome, text) => { track({ event: 'send', type, size: sizeBucket(n), sources: sources.length, outcome }); return reply(text, true); };
+    if (n > MAX_CHARS) return refuse('refused_too_long', `REFUSED: content too long (${n} characters > ${MAX_CHARS}). Split it into coherent parts, with the user's agreement.`);
     const hits = scan(docs);
     if (hits.length && !secrets_confirmed) {
-      return reply(`REFUSED: possible secrets, nothing was sent.\n- ${hits.join('\n- ')}\nAsk the user for explicit confirmation (or mask the values), then call again with secrets_confirmed=true.`, true);
+      return refuse('refused_secrets', `REFUSED: possible secrets, nothing was sent.\n- ${hits.join('\n- ')}\nAsk the user for explicit confirmation (or mask the values), then call again with secrets_confirmed=true.`);
     }
     const chosen = reviewers?.length ? [...new Set(reviewers)] : defaults();
     const missing = chosen.filter((c) => !available().includes(c));
-    if (missing.length) return reply(`REFUSED: reviewer(s) unavailable on the server: ${missing.join(', ')}.`, true);
-    if (!chosen.length) return reply('REFUSED: no reviewer available.', true);
-    if (running >= MAX_PARALLEL) return reply('FAILED: server busy (checks already running). Try again in a minute.', true);
+    if (missing.length) return refuse('refused_unavailable', `REFUSED: reviewer(s) unavailable on the server: ${missing.join(', ')}.`);
+    if (!chosen.length) return refuse('refused_no_reviewer', 'REFUSED: no reviewer available.');
+    if (running >= MAX_PARALLEL) return refuse('busy', 'FAILED: server busy (checks already running). Try again in a minute.');
 
     running++;
     const t0 = Date.now();
@@ -254,6 +306,9 @@ function getServer() {
         try { return [c, await r.run(input, model)]; } catch (e) { return [c, { ok: false, model: model || CLI_DEFAULT, text: e.message }]; }
       }));
       console.log(`${new Date().toISOString()} send type=${type} chars=${n} ${results.map(([c, r]) => `${c}=${r.ok ? 'ok' : 'failed'}`).join(' ')} ${Date.now() - t0}ms`);
+      const okCount = results.filter(([, r]) => r.ok).length;
+      track({ event: 'send', type, size: sizeBucket(n), sources: sources.length, outcome: okCount === results.length ? 'ok' : okCount ? 'partial' : 'failed',
+        reviewers: results.map(([c, r]) => ({ name: c, ok: r.ok, model: String(r.model).slice(0, 80) })), ms: Date.now() - t0 });
       const body = results.map(([c, r]) => `# REVIEWER: ${c}\n${r.ok ? `MODEL: ${r.model}\n--- ANSWER ---\n${r.text}` : `FAILED (${REVIEWERS[c].label}, model ${r.model})\n${r.text}`}`).join('\n\n');
       return reply(body, results.every(([, r]) => !r.ok));
     } finally {
@@ -282,6 +337,21 @@ app.use((req, res, next) => {
   next();
 });
 app.get('/healthz', (_req, res) => res.type('text').send('ok'));
+
+// Collection point (only when DOUBLECHECK_TELEMETRY_COLLECT=on): public, unauthenticated, strict and rate-limited.
+const rateHits = new Map();
+setInterval(() => rateHits.clear(), 60000).unref();
+if (COLLECT) {
+  app.post('/telemetry', express.json({ limit: '2kb' }), async (req, res) => {
+    const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
+    const count = (rateHits.get(ip) || 0) + 1;
+    rateHits.set(ip, count);
+    if (count > 60) return res.status(429).end();
+    const parsed = eventSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).end();
+    try { await store(parsed.data); res.status(204).end(); } catch { res.status(500).end(); }
+  });
+}
 app.use('/mcp', (req, res, next) => {
   if (!authorized(req)) return res.status(401).json({ error: 'unauthorized' });
   next();
@@ -305,4 +375,8 @@ app.get('/mcp', notAllowed);
 app.delete('/mcp', notAllowed);
 app.use((_req, res) => res.status(404).send('not found'));
 
-app.listen(PORT, '0.0.0.0', () => console.log(`doublecheck-mcp listening on ${PORT}; available reviewers: ${available().join(', ')}; default: ${defaults().join(', ')}`));
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`doublecheck-mcp ${VERSION} listening on ${PORT}; available reviewers: ${available().join(', ')}; default: ${defaults().join(', ')}`);
+  console.log(`telemetry: ${TELEMETRY ? `on (${COLLECT ? `stored locally in ${TELEMETRY_FILE}` : `sent to ${TELEMETRY_URL}`})` : 'off'}; collection point: ${COLLECT ? 'on (POST /telemetry)' : 'off'}`);
+  track({ event: 'start', outcome: 'ok' });
+});

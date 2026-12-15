@@ -7,11 +7,13 @@ services:
       - "127.0.0.1:8790:8790"   # local access, for testing only
     read_only: true
     tmpfs: ["/tmp"]
+    volumes:
+      - ./data:/data          # telemetry collection file (only used with DOUBLECHECK_TELEMETRY_COLLECT=on)
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
 
   tunnel:
-    # Optional Cloudflare tunnel (see tunnel/config.example.yml): only /mcp, /healthz and /.well-known are routed
+    # Optional Cloudflare tunnel (see tunnel/config.example.yml): only /mcp, /healthz, /telemetry and /.well-known are routed
     image: cloudflare/cloudflared:2026.11.0
     restart: unless-stopped
     user: "1000:1000"
