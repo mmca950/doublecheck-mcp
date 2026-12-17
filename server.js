@@ -17,6 +17,9 @@ const PORT = Number(env.PORT || 8790);
 const TOKEN = env.DOUBLECHECK_MCP_TOKEN || '';
 const MAX_CHARS = Number(env.DOUBLECHECK_MAX_CHARS || 200000);
 const TIMEOUT_MS = Number(env.DOUBLECHECK_TIMEOUT_MS || 280000);
+// While reviewers work, a notification every HEARTBEAT_MS keeps proxies (Cloudflare cuts after 100 s of
+// silence) and clients that reset their timeout on progress from dropping long reviews.
+const HEARTBEAT_MS = Number(env.DOUBLECHECK_HEARTBEAT_MS || 20000);
 const MAX_PARALLEL = Number(env.DOUBLECHECK_MAX_PARALLEL || 2);
 const TYPES = ['general', 'code', 'business', 'teaching', 'tax-legal', 'plan'];
 const INSTRUCTION = 'Strictly apply the review instructions above to the CONTENT TO CHECK. '
@@ -225,7 +228,7 @@ const reply = (t, isError = false) => ({ isError, content: [{ type: 'text', text
 let running = 0;
 
 function getServer() {
-  const server = new McpServer({ name: 'doublecheck', version: VERSION });
+  const server = new McpServer({ name: 'doublecheck', version: VERSION }, { capabilities: { logging: {} } });
 
   server.registerTool('doublecheck_precheck', {
     title: 'Pre-send check (nothing is sent)',
@@ -280,7 +283,7 @@ function getServer() {
       secrets_confirmed: z.boolean().optional().describe('true only if the user explicitly agreed to send content in which secrets were flagged'),
     },
     annotations: { readOnlyHint: true, openWorldHint: true },
-  }, async ({ content, type, sources = [], reviewers, gemini_model, chatgpt_model, secrets_confirmed = false }) => {
+  }, async ({ content, type, sources = [], reviewers, gemini_model, chatgpt_model, secrets_confirmed = false }, extra) => {
     const docs = [{ name: 'content', text: content }, ...sources];
     const n = totalChars(docs);
     const refuse = (outcome, text) => { track({ event: 'send', type, size: sizeBucket(n), sources: sources.length, outcome }); return reply(text, true); };
@@ -297,6 +300,16 @@ function getServer() {
 
     running++;
     const t0 = Date.now();
+    const token = extra?._meta?.progressToken;
+    let beats = 0;
+    const heartbeat = setInterval(() => {
+      beats++;
+      const message = `reviewers working (${Math.round((Date.now() - t0) / 1000)} s)`;
+      const note = token !== undefined
+        ? { method: 'notifications/progress', params: { progressToken: token, progress: beats, message } }
+        : { method: 'notifications/message', params: { level: 'info', logger: 'doublecheck', data: message } };
+      extra?.sendNotification?.(note).catch(() => {});
+    }, HEARTBEAT_MS);
     try {
       const input = await buildInput(type, content, sources);
       const forced = { gemini: gemini_model, chatgpt: chatgpt_model };
@@ -312,6 +325,7 @@ function getServer() {
       const body = results.map(([c, r]) => `# REVIEWER: ${c}\n${r.ok ? `MODEL: ${r.model}\n--- ANSWER ---\n${r.text}` : `FAILED (${REVIEWERS[c].label}, model ${r.model})\n${r.text}`}`).join('\n\n');
       return reply(body, results.every(([, r]) => !r.ok));
     } finally {
+      clearInterval(heartbeat);
       running--;
     }
   });
@@ -360,7 +374,7 @@ app.use('/mcp', express.json({ limit: '4mb' }));
 
 app.post('/mcp', async (req, res) => {
   const server = getServer();
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: false });
   res.on('close', () => { transport.close(); server.close(); });
   try {
     await server.connect(transport);

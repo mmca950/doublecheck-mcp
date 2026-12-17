@@ -208,6 +208,7 @@ All settings live in `.env` (see [`.env.example`](.env.example)).
 | `DOUBLECHECK_OPENAI_MODEL` | empty | OpenAI model; empty means Codex CLI's default |
 | `DOUBLECHECK_MAX_CHARS` | `200000` | larger content is refused; the skill offers to split it |
 | `DOUBLECHECK_TIMEOUT_MS` | `280000` | time limit per reviewer |
+| `DOUBLECHECK_HEARTBEAT_MS` | `20000` | interval of the progress notifications sent while reviewers work, so proxies (Cloudflare cuts after 100 s of silence) and clients keep long reviews open |
 | `DOUBLECHECK_MAX_PARALLEL` | `2` | concurrent checks |
 | `DOUBLECHECK_TELEMETRY` | `off` | `on` sends one anonymous event per tool call (see [Telemetry](#telemetry)) |
 | `DOUBLECHECK_TELEMETRY_URL` | project collector | where events are sent |

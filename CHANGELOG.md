@@ -13,6 +13,11 @@ All notable changes to this project are listed here. The format follows
   ambiguity, risks, testing, over-engineering and outdated assumptions. Used by
   [doubleplan](https://github.com/mmca950/doubleplan). Re-upload the skill after updating the server.
 
+### Fixed
+- Long reviews (over about 100 s, common for plans and large diffs) no longer fail behind Cloudflare or
+  time out in the client: `/mcp` now answers as a stream (SSE) and `doublecheck_send` sends a progress
+  notification every 20 s while reviewers work (`DOUBLECHECK_HEARTBEAT_MS`).
+
 ## [3.1.0] - 2026-12-15
 
 ### Added
