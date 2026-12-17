@@ -29,6 +29,7 @@ If these tools are not available (connector not added, or disabled in this conve
 - business plan, proposal, budget, business email → `business`
 - course, lesson, exercise, quiz, educational video script → `teaching`
 - taxes, contracts, laws, regulations → `tax-legal`
+- project breakdown, specification, implementation plan, roadmap → `plan`
 - anything else → `general`
 
 **Reviewers** (`reviewers` parameter): omit it to use the server's default reviewers (normally Gemini **and** ChatGPT). If the user says "check with Gemini" or "ChatGPT only", pass `["gemini"]` or `["chatgpt"]`.

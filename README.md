@@ -90,7 +90,7 @@ flowchart LR
 |---|---|
 | 🧑‍⚖️ **Cross-review** | Gemini and ChatGPT in parallel; a point raised by both is a strong signal, a point raised by one gets a closer look |
 | 🎛️ **A model per reviewer** | each CLI's default model, a server-wide default per reviewer, or a model chosen for a single check |
-| 🗂️ **Prompts by content type** | `general`, `code` (bugs and security), `business`, `teaching`, `tax-legal`, each with its own checklist |
+| 🗂️ **Prompts by content type** | `general`, `code` (bugs and security), `business`, `teaching`, `tax-legal`, `plan` (gaps, order, risks, tests), each with its own checklist |
 | 📚 **Reference sources** | pass documents and the reviewers flag any claim that contradicts them or is missing from them |
 | 🔐 **Secrets stop at the door** | the server refuses to send content with likely secrets unless the user explicitly confirms |
 | 🧱 **Read-only reviewers** | each CLI runs in an empty temporary directory, in plan / read-only sandbox mode, and is told to run nothing |
@@ -188,7 +188,7 @@ PowerShell script (Gemini only) when the server is unreachable.
 | Parameter | |
 |---|---|
 | `content` | the exact text to check |
-| `type` | `general`, `code`, `business`, `teaching` or `tax-legal` |
+| `type` | `general`, `code`, `business`, `teaching`, `tax-legal` or `plan` |
 | `sources` | optional list of `{name, text}` reference documents |
 | `reviewers` | `["gemini"]`, `["chatgpt"]` or both; default from the server |
 | `gemini_model`, `chatgpt_model` | force a model for this call (`flash`, `pro`, `gpt-6.1-sol`...) |

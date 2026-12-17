@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-17
+
+### Added
+- Content type `plan` for project breakdowns, specifications and implementation plans: gaps, wrong order,
+  ambiguity, risks, testing, over-engineering and outdated assumptions. Used by
+  [doubleplan](https://github.com/mmca950/doubleplan). Re-upload the skill after updating the server.
+
 ## [3.1.0] - 2026-12-15
 
 ### Added

@@ -22,7 +22,7 @@ jobs:
         run: node --check server.js
       - name: Prompts present for every content type
         run: |
-          for t in base general code business teaching tax-legal; do
+          for t in base general code business teaching tax-legal plan; do
             test -s "prompts/$t.md" || { echo "missing prompts/$t.md"; exit 1; }
             cmp -s "prompts/$t.md" "skills/claude-code/doublecheck/prompts/$t.md" \
               || { echo "prompts/$t.md and the Claude Code copy differ"; exit 1; }

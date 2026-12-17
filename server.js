@@ -18,11 +18,11 @@ const TOKEN = env.DOUBLECHECK_MCP_TOKEN || '';
 const MAX_CHARS = Number(env.DOUBLECHECK_MAX_CHARS || 200000);
 const TIMEOUT_MS = Number(env.DOUBLECHECK_TIMEOUT_MS || 280000);
 const MAX_PARALLEL = Number(env.DOUBLECHECK_MAX_PARALLEL || 2);
-const TYPES = ['general', 'code', 'business', 'teaching', 'tax-legal'];
+const TYPES = ['general', 'code', 'business', 'teaching', 'tax-legal', 'plan'];
 const INSTRUCTION = 'Strictly apply the review instructions above to the CONTENT TO CHECK. '
   + 'Do not run any command and do not read any file: analyze only the text provided. Answer in English.';
 const CLI_DEFAULT = 'CLI default';
-const VERSION = '3.1.0';
+const VERSION = '3.2.0';
 
 if (TOKEN.length < 32) { console.error('DOUBLECHECK_MCP_TOKEN missing or too short'); process.exit(1); }
 
@@ -271,7 +271,7 @@ function getServer() {
     description: 'Sends the content (and any sources) to the chosen reviewers, in parallel and with the same critical-reviewer instruction (exact passage, explanation, severity, confidence). Call it only after doublecheck_precheck and, if secrets or confidential data were flagged, after the user explicitly confirmed. Can take a few minutes. Returns one section per reviewer: "MODEL: …" then the raw answer, or "FAILED" with the raw error.',
     inputSchema: {
       content: z.string().describe('Exact text to check, not rewritten'),
-      type: z.enum(TYPES).describe('general | code | business | teaching | tax-legal'),
+      type: z.enum(TYPES).describe('general | code | business | teaching | tax-legal | plan'),
       sources: z.array(sourceSchema).optional().describe('Reference source documents (optional)'),
       reviewers: z.array(z.enum(['gemini', 'chatgpt'])).optional()
         .describe("Reviewers to use. Omit for the server's default reviewers (normally both)."),
